@@ -163,7 +163,7 @@
         <!-- Valves and drivers -->
         <rect class="box" x="270" y="640" width="114" height="60" rx="3"/>
         <text class="tb" x="327" y="663" text-anchor="middle">O2 valve</text>
-        <text class="ts" x="327" y="681" text-anchor="middle">Kelly 0–10 V coil</text>
+        <text class="ts" x="327" y="679" text-anchor="middle">iQ Tesla 0.062"</text><text class="ts" x="327" y="693" text-anchor="middle">12 V · 7 W</text>
         <path class="w w10" d="M384 664H405M384 676H405M715 664H745M715 676H745"/>
         <rect class="box" x="405" y="640" width="150" height="60" rx="3"/>
         <text class="tb" x="480" y="663" text-anchor="middle">AOD4184 breakout</text>
@@ -173,7 +173,7 @@
         <text class="ts" x="640" y="681" text-anchor="middle">He · detail in Fig. 2</text>
         <rect class="box" x="745" y="640" width="115" height="60" rx="3"/>
         <text class="tb" x="802" y="663" text-anchor="middle">He valve</text>
-        <text class="ts" x="802" y="681" text-anchor="middle">Kelly 0–10 V coil</text>
+        <text class="ts" x="802" y="679" text-anchor="middle">iQ Tesla 0.062"</text><text class="ts" x="802" y="693" text-anchor="middle">12 V · 7 W</text>
 
         <path class="w wg" d="M480 700V710M640 700V710"/>
         <use xlink:href="#gnd1" class="gs" x="480" y="710"/>

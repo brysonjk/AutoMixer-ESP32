@@ -238,7 +238,7 @@ td:nth-child(2),td:nth-child(3){font-family:"IBM Plex Mono",monospace;white-spac
         <!-- Valves and drivers -->
         <rect class="box" x="270" y="640" width="114" height="60" rx="3"/>
         <text class="tb" x="327" y="663" text-anchor="middle">O2 valve</text>
-        <text class="ts" x="327" y="681" text-anchor="middle">Kelly 0–10 V coil</text>
+        <text class="ts" x="327" y="679" text-anchor="middle">iQ Tesla 0.062"</text><text class="ts" x="327" y="693" text-anchor="middle">12 V · 7 W</text>
         <path class="w w10" d="M384 664H405M384 676H405M715 664H745M715 676H745"/>
         <rect class="box" x="405" y="640" width="150" height="60" rx="3"/>
         <text class="tb" x="480" y="663" text-anchor="middle">AOD4184 breakout</text>
@@ -248,7 +248,7 @@ td:nth-child(2),td:nth-child(3){font-family:"IBM Plex Mono",monospace;white-spac
         <text class="ts" x="640" y="681" text-anchor="middle">He · detail in Fig. 2</text>
         <rect class="box" x="745" y="640" width="115" height="60" rx="3"/>
         <text class="tb" x="802" y="663" text-anchor="middle">He valve</text>
-        <text class="ts" x="802" y="681" text-anchor="middle">Kelly 0–10 V coil</text>
+        <text class="ts" x="802" y="679" text-anchor="middle">iQ Tesla 0.062"</text><text class="ts" x="802" y="693" text-anchor="middle">12 V · 7 W</text>
 
         <path class="w wg" d="M480 700V710M640 700V710"/>
         <use href="#gnd1" class="gs" x="480" y="710"/>
@@ -380,7 +380,7 @@ td:nth-child(2),td:nth-child(3){font-family:"IBM Plex Mono",monospace;white-spac
         <text class="ts" x="32" y="381" style="fill:var(--warn-ink)">the board's ground this way. No extra series resistor needed.</text>
       </svg>
       </div>
-      <figcaption><b>Fig. 2.</b> Each valve is driven by an optoisolated D4184 breakout (power terminals + / LOAD / −, input header PWM / GND) switching the coil's low side. The input side is isolated: its GND is the opto LED's return and goes to the ESP32 board's ground (P5's GND pin, so the pulsed LED current doesn't share the ADS1115's ground wire on P4). The board has its own 1k input resistor, so the GPIO goes straight to PWM. The 1k pull-down from PWM to GND is mandatory on the helium pin: the board's 10k pull-up would otherwise light the opto through reset and flashing, so the valve could open before the firmware starts. The opto drives the gate to about half the supply (~6 V from 12 V). The board has no flyback diode: fit one across + and LOAD at the board, and take the valve's + lead from the same + terminal, so the PWM switching current stays on the board and the valve wires carry a near-steady current. The coil sits on the 12 V supply, so the firmware caps the duty at 80% (9.6 V average) to keep this 10 V coil within its 1.8 W rating.</figcaption>
+      <figcaption><b>Fig. 2.</b> Each valve is driven by an optoisolated D4184 breakout (power terminals + / LOAD / −, input header PWM / GND) switching the coil's low side. The input side is isolated: its GND is the opto LED's return and goes to the ESP32 board's ground (P5's GND pin, so the pulsed LED current doesn't share the ADS1115's ground wire on P4). The board has its own 1k input resistor, so the GPIO goes straight to PWM. The 1k pull-down from PWM to GND is mandatory on the helium pin: the board's 10k pull-up would otherwise light the opto through reset and flashing, so the valve could open before the firmware starts. The opto drives the gate to about half the supply (~6 V from 12 V). The board has no flyback diode: fit one across + and LOAD at the board, and take the valve's + lead from the same + terminal, so the PWM switching current stays on the board and the valve wires carry a near-steady current. The valve is an iQ Valves Tesla, 0.062" orifice, with a 12 V 7 W coil (about 21 ohms). The firmware caps the duty at 80% (9.6 V average, about 455 mA) to keep the valve current within the 3.5 mm panel jacks' rating.</figcaption>
     </figure>
   </section>
 
@@ -452,8 +452,8 @@ td:nth-child(2),td:nth-child(3){font-family:"IBM Plex Mono",monospace;white-spac
     <div class="warn">With the 12 V supply <b>off</b> and the board powered from USB, flash it and confirm each valve board's PWM pin stays below 0.5 V throughout. That proves the pull-downs are holding the valves shut through reset and flashing.</div>
     <ul class="checks">
       <li>Fit the flyback diode on both valves; without it the turn-off spike eventually kills the MOSFET.</li>
-      <li>Use a <b>regulated</b> 12 V supply and measure it under load. The firmware caps valve drive at 80% (<code>VALVE_MAX_DUTY</code>, 9.6 V average) so the 10 V coils stay within 1.8 W; a supply above 12 V overdrives them.</li>
-      <li>Set the O2 and He regulators below the valves' 100 psig rating.</li>
+      <li>Use a <b>regulated</b> 12 V supply and measure it under load. The firmware caps valve drive at 80% (<code>VALVE_MAX_DUTY</code>, about 455 mA per valve) to stay within the 3.5 mm jacks' rating; a supply above 12 V pushes more current.</li>
+      <li>Check each valve's coil reads about 21 ohms (the 7 W coil, not the 48 ohm 3 W one), and set the regulators to 40-50 psi (50 for 40% O2 blends), below the valves' 100 psi rating.</li>
       <li>Keep the SD slot empty: GPIO 11 and 12 are its data and clock lines.</li>
       <li>Clamp the current switch around one conductor only; around the whole cable the currents cancel. Work on the mains side belongs with someone qualified.</li>
       <li>Calibrate both O2 cells in air from the unit before blending. The valves stay closed until the cells have been calibrated.</li>

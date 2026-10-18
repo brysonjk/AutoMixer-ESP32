@@ -115,31 +115,52 @@ opto pulls the gate to about half the supply (~6 V from 12 V) through 4.7k.
 | Oxygen | 17   | P5 (pin labelled `IO17`) | not pulled up |
 | Helium | 11   | P2 (pin labelled `IO11`) | pulled HIGH by the board: needs the 1k pull-down |
 
-The valves are Kelly Pneumatics Miniature Proportional Valves, **0-10 VDC coil**
-version: two flying leads, 1.8 W max (about 180 mA at 10 V, a ~55 ohm coil), flow
-proportional to coil voltage. Standard versions are rated to **100 psig** inlet, so the
-supply regulators must be set below that. The firmware drives them with 1 kHz PWM, so
-the duty sets the average coil voltage. Kelly is out of business; see
-[Replacement valves](#replacement-valves).
+The valves are **iQ Valves Tesla Proportional Series**, **0.062" (1.575 mm) orifice**,
+2-way normally closed, with the **12 VDC 7 W coil**: two flying leads, about 21 ohms (21.1
+measured), about 570 mA on a steady 12 V. Flow is set by coil current. Ports are 1/8"
+NPT, inlet pressure is rated to **100 psi**, and leakage is under 10 ccpm. For the oxygen
+valve, order FKM (Viton) seals and oxygen-cleaned. The firmware drives the coils with
+1 kHz PWM, so the duty sets the average coil current.
 
-**Running 10 V coils from 12 V.** The coils are driven straight from the 12 V supply, so
-the firmware caps the duty (`VALVE_MAX_DUTY` in `include/valve_control.h`): a valve
-command of 100% is that duty, never full on. Held fully on at 12 V a coil would take
-~2.6 W against its 1.8 W rating.
+Check the coil before fitting: the Tesla also comes with a 3 W coil (about 48 ohms), which
+only reaches about 200 mA here and barely opens the valve.
 
-| `VALVE_MAX_DUTY` | Coil power | When it's safe |
+Flow (air, from iQ's chart for the 0.062" orifice) against coil current:
+
+| Inlet | Starts to flow | At 455 mA (the firmware's limit) | At 600 mA |
+|---|---|---|---|
+| 20 psi | ~260 mA | ~22 slpm | ~33 slpm |
+| 40 psi | ~250 mA | ~45 slpm | ~58 slpm |
+| 100 psi | ~200 mA | ~115 slpm | ~145 slpm |
+
+Helium passes about 2.7 times the air figure through the same orifice, oxygen about the
+same as air. **Measured on the unit:** at 40 psi, the O2 valve at 100% (the firmware's
+limit) takes the mix to about 38% O2. EAN32 then uses about 60% of the valve's flow and
+EAN36 about 85%, which leaves the loop room to correct. **To blend 40%, set the O2
+regulator to about 50 psi**; if you never go above EAN36, 40 psi gives slightly finer
+control. Check the helium valve the same way: helium at 100% on Valve Test shows the
+richest trimix you can make at that pressure. Find each valve's start point again after
+changing its regulator: the valve opens slightly earlier at higher pressure.
+
+**The drive limit.** The firmware caps the duty (`VALVE_MAX_DUTY` in
+`include/valve_control.h`): a valve command of 100% is that duty, never full on. The 12 V
+coils are rated for full on, so the cap isn't there for them. It's there for the panel
+jacks: at **0.80** a valve draws at most about **455 mA** (9.6 V / 21.1 ohms), under the
+~0.5 A rating of a typical 3.5 mm jack, even if a driver fails stuck on. The coil then
+runs at about 4.4 W against its 7 W rating.
+
+| `VALVE_MAX_DUTY` | Max current per valve | Needs |
 |---|---|---|
-| 0.69 | <= 1.8 W | Always, even if the coil's inductance doesn't smooth the PWM |
-| **0.80 (default)** | ~1.7 W (9.6 V average) | Only if the inductance smooths the PWM into a near-steady current |
-| 0.83 | 1.8 W (10 V average) | The same, with no headroom |
+| **0.80 (default)** | ~455 mA | 3.5 mm jacks rated 0.5 A, 2 A supply |
+| 1.00 | ~570 mA | Valve connectors rated 1 A or more (e.g. GX12), 3 A supply and fuse |
 
-The default was raised from 0.69 to 0.80 after a real blend needed about 94% of the 0.69
-range to hold 32% O2 at 75 psi: the cap was limiting flow. **Confirm it on your valves:**
-hold one valve at 100% on Setup > Valve Test for 30 minutes (touch +1/-1 now and then, or
-the page closes it after 2 minutes) and compare its coil temperature with the same valve
-on a steady 10 V. If it runs hotter, go back to 0.69. With Diagnostics on (Setup > Blender
-Setup), the status panel shows each valve's opening and average coil voltage while
-blending; a valve near 100% is out of flow, not out of tuning.
+If a blend runs out of flow (a valve sits near 100%), raise the regulator pressure before
+the limit. With Diagnostics on (Setup > Blender Setup), the status panel shows each
+valve's opening and average coil voltage while blending; a valve near 100% is out of
+flow, not out of tuning.
+
+**After fitting new valves**, tap **Forget** on Setup > Valve Test and set each valve's
+start point again: the learned openings belong to the old valves.
 
 **The cap assumes a regulated 12 V supply.** An unregulated adapter that idles at 16 V,
 or a later swap to 24 V, overdrives the coils. Change the supply only together with
@@ -211,8 +232,8 @@ through a 5 V buck converter:
 |---|---|
 | Board, display, WiFi via the 5 V buck (~3.5 W peak) | ~0.35 A |
 | Pressure transducers | ~0.01 A |
-| Two valves at full command | ~0.36 A average, ~0.44 A peak |
-| **Total** | **~0.8 A**; a 2 A supply leaves room for switch-on inrush |
+| Two valves at full command (80% limit) | ~0.9 A |
+| **Total** | **~1.3 A**; a 2 A supply leaves room for switch-on inrush |
 
 **Buck wiring.** The 5 V module has four terminals. `IN+` from the fused +12 V, `IN-` on
 its own wire to the star ground point, `OUT+` to P1 `+5V` (and the transducers' +5 V),
@@ -323,7 +344,7 @@ Why it's laid out this way:
 
 ### Replacement valves
 
-When sourcing replacements for the Kelly valves, what the firmware needs is a
+When sourcing replacements for the valves, what the firmware needs is a
 **proportional solenoid valve with a coil drive** (two wires, flow set by coil voltage or
 current), so the AOD4184/PWM wiring carries over unchanged. Valves with a separate
 0-10 V or 4-20 mA *control input* instead need a PWM-to-analog converter in place of the
@@ -407,7 +428,7 @@ Current settings in `include/valve_control.h`:
   the remaining ripple dithers the valve, reducing its hysteresis. Tune it against real
   flow if a valve buzzes or responds unevenly.
 - Resolution: 10-bit (0.1% duty steps)
-- Maximum duty: `VALVE_MAX_DUTY` = 0.80 (9.6 V average), so the 10 V coils stay within rating on 12 V
+- Maximum duty: `VALVE_MAX_DUTY` = 0.80 (9.6 V average, ~455 mA), so valve current stays within the 3.5 mm jacks' rating
 
 ## Valve Start Points and Control
 
@@ -429,7 +450,10 @@ Find them on **Setup > Valve Test**, one valve at a time:
 3. When the reading first starts to move, tap **Save as start point**. Saving at 0%
    clears it. The start points survive a restart (NVS namespace `valves`).
 
-The valve closes when you leave the page, after 2 minutes untouched, or on E-STOP. A
+Opening the page doesn't touch the valves: a running blend carries on, so you can check
+the start points and learned openings mid-blend. The test takes over both valves only when
+you move the opening (slider or -1/+1), and keeps them until you leave the page. The valve
+closes when you leave the page, after 2 minutes untouched, or on E-STOP. A
 bench supply finds the same point: the DC voltage on the coil where gas first flows,
 divided by 12 V and by 0.80 (the duty cap), is the start point. For example,
 4.2 V / 12 / 0.80 = 44%. Start points are stored as absolute duty, so changing the cap
@@ -463,6 +487,10 @@ regulator pressure, a different valve):
   and learns properly. In the simulator, halving the airflow under a controller that had
   learned on the larger rig gave peaks of 31.4% and 30.6% on a 30% target, then a clean
   third blend that re-learned.
+  The guard only watches a blend as it arrives. Once the reading has held the target for
+  10 s, later spikes, such as the compressor's condensate drain opening, are treated as
+  disturbances: the loop corrects them, and the learned opening is kept. A new target
+  arrives afresh, with the guard back on.
 - **O2 ceiling.** If the O2 reading goes more than 2 points over its target for any reason,
   the O2 valve is held shut until the mix is back at target. The status panel shows
   "O2 over target" meanwhile. If the reading hasn't dropped by half a point within 15 s
@@ -531,7 +559,7 @@ fuse:
   watched.
 - Put it **after the buck's tap**. Breaking the whole 12 V supply would also reset the
   controller.
-- It carries only the valve current (under 0.5 A), so any panel E-stop with an NC contact
+- It carries only the valve current (under 1 A), so any panel E-stop with an NC contact
   will do. A latching switch stays off until someone resets it deliberately.
 - The firmware doesn't see the switch. A blend that was running carries on trying, and
   with no oxygen arriving its loop keeps opening further, so releasing the switch

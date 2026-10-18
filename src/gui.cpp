@@ -1406,13 +1406,14 @@ void FillStationGUI::createValveTestScreen() {
     lv_obj_t* help = make_label(screen_valvetest,
         "With the compressor running and gas connected, raise the opening a step at a time.\n"
         "When the reading first starts to move, tap Save. Saving at 0% clears the start point.\n"
-        "The valve closes when you leave this page, after 2 minutes untouched, or on E-STOP.",
+        "A running blend carries on until you move the opening. Then both valves are the test's\n"
+        "until you leave this page; the valve closes after 2 minutes untouched, or on E-STOP.",
         &lv_font_montserrat_14, COLOR_PICKER_DIM, 24, 352);
     lv_obj_set_width(help, 750);
 }
 
 bool FillStationGUI::valveTestActive() {
-    return screen_valvetest && lv_scr_act() == screen_valvetest;
+    return vt_engaged && screen_valvetest && lv_scr_act() == screen_valvetest;
 }
 
 void FillStationGUI::setValveTestOpening(float opening) {
@@ -1478,8 +1479,11 @@ void FillStationGUI::updateValveTestScreen() {
         snprintf(buf, sizeof(buf), "Calibrate the O2 cells first: valves held shut");
     } else if (!compressor_running) {
         snprintf(buf, sizeof(buf), "Start the compressor: valves only open while it runs");
+    } else if (!vt_engaged) {
+        snprintf(buf, sizeof(buf), "Blending carries on. Moving the opening takes over the valves.");
+        color = COLOR_LABEL;
     } else if (vt_opening <= 0.0f) {
-        snprintf(buf, sizeof(buf), "Ready. Raise the opening slowly and watch the reading.");
+        snprintf(buf, sizeof(buf), "Valves held shut for testing. Raise the opening slowly.");
         color = COLOR_LABEL;
     } else {
         snprintf(buf, sizeof(buf), "%s valve driven at %.0f%%", vt_helium ? "Helium" : "O2",
@@ -1492,6 +1496,7 @@ void FillStationGUI::updateValveTestScreen() {
 
 void FillStationGUI::menu_valvetest_handler(lv_event_t* e) {
     FillStationGUI* self = (FillStationGUI*)lv_event_get_user_data(e);
+    self->vt_engaged = false;
     self->setValveTestOpening(0);
     self->updateValveTestScreen();
     lv_scr_load(self->screen_valvetest);
@@ -1500,6 +1505,7 @@ void FillStationGUI::menu_valvetest_handler(lv_event_t* e) {
 void FillStationGUI::valvetest_back_handler(lv_event_t* e) {
     FillStationGUI* self = (FillStationGUI*)lv_event_get_user_data(e);
     self->setValveTestOpening(0);
+    self->vt_engaged = false;
     lv_scr_load(self->screen_menu);
 }
 
@@ -1512,12 +1518,14 @@ void FillStationGUI::valvetest_gas_handler(lv_event_t* e) {
 
 void FillStationGUI::valvetest_slider_handler(lv_event_t* e) {
     FillStationGUI* self = (FillStationGUI*)lv_event_get_user_data(e);
+    self->vt_engaged = true;
     self->setValveTestOpening(lv_slider_get_value(lv_event_get_target(e)));
 }
 
 void FillStationGUI::valvetest_step_handler(lv_event_t* e) {
     FillStationGUI* self = (FillStationGUI*)lv_event_get_user_data(e);
     const int step = (int)(intptr_t)lv_obj_get_user_data(lv_event_get_target(e));
+    self->vt_engaged = true;
     self->setValveTestOpening(self->vt_opening + step);
 }
 

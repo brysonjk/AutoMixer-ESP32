@@ -178,6 +178,9 @@ private:
     bool vt_helium = false;
     float vt_opening = 0.0f;
     uint32_t vt_touched_ms = 0;
+    // Valve Test only takes the valves once the opening is moved; until then a running
+    // blend carries on, so the page can be opened just to read the learned values.
+    bool vt_engaged = false;
 
     // Pressure calibration page, indexed by PressureChannel.
     lv_obj_t* pcal_now[2];      // live reading

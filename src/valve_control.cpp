@@ -163,7 +163,8 @@ void ValveController::closeAllValves() {
 
 uint32_t ValveController::percentToPWM(float percent) {
     // HIGH = valve driven. Matches an N-channel AOD4184 switching the valve low-side.
-    // 100% maps to VALVE_MAX_DUTY, not full on, to keep the 10 V coils within rating.
+    // 100% maps to VALVE_MAX_DUTY, not full on, to keep valve current within the panel
+    // jacks' rating.
     const uint32_t full = (1u << PWM_RESOLUTION) - 1;
     return (uint32_t)lroundf(percent / 100.0f * VALVE_MAX_DUTY * full);
 }

@@ -3,26 +3,24 @@
 
 #include <Arduino.h>
 
-// Valves: Kelly Pneumatics Miniature Proportional Valve, 0-10 VDC coil version, 1.8 W
-// max (~180 mA, ~55 ohm), flow proportional to coil voltage. Each coil is switched
-// low-side by an AOD4184 straight from the 12 V supply, so the PWM duty sets the average
-// coil voltage.
+// Valves: iQ Valves Tesla Proportional Series, 0.062" orifice, normally closed, 12 VDC
+// 7 W coil (21.1 ohm measured, ~570 mA on a steady 12 V), flow set by coil current. Each
+// coil is switched low-side by an AOD4184 straight from the 12 V supply, so the PWM duty
+// sets the average coil current.
 //
 // 1 kHz: the coil's inductance smooths it into a near-steady current, while the small
-// residual ripple dithers the armature and cuts the 2-10% hysteresis the datasheet lists.
+// residual ripple dithers the armature and cuts its hysteresis.
 // Tune against real flow if the valve buzzes or responds unevenly.
 #define PWM_FREQ 1000
 // 10 bits: 0.1% duty steps. At 1 kHz the LEDC timer supports up to 16.
 #define PWM_RESOLUTION 10
 
-// Duty at a valve command of 100%, so a 10 V coil can run from the 12 V supply.
-//   0.83 (10/12) averages 10 V, which heats the coil as 10 V DC does IF its inductance
-//        smooths the PWM into a steady current.
-//   0.80 averages 9.6 V: 1.68 W if smoothed, a little headroom under the 1.8 W rating.
-//   0.69 (1.8 W * 55 ohm / 12^2) keeps the coil within 1.8 W even with no smoothing.
-// Raised from 0.69 to 0.80 after a real blend needed ~94% of the 0.69 range to hold 32%
-// at 75 psi. Confirm with a valve held at 100% for 30 min: it must run no hotter than
-// on 10 V DC, or go back to 0.69.
+// Duty at a valve command of 100%. The 12 V coils are rated for full on, so this isn't a
+// coil limit: 0.80 holds each valve to ~455 mA (9.6 V / 21.1 ohm), under the ~0.5 A
+// rating of the 3.5 mm panel jacks the valve current runs through, even with a driver
+// stuck on. Measured on the unit: at 40 psi the O2 valve tops out near 38% O2, so set
+// the O2 regulator to ~50 psi to blend 40%. Raising this needs connectors
+// rated for ~0.6 A per valve and a 3 A supply and fuse.
 // Assumes a REGULATED 12 V supply: on a 24 V supply this would put ~19 V on the coils.
 #define VALVE_MAX_DUTY 0.80f
 

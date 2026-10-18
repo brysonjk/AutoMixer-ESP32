@@ -80,10 +80,14 @@ static const float LEARN_MIN_DEMAND = 0.03f;     // too small a demand to learn 
 // smaller compressor or a lower regulator pressure.
 //   Overshoot guard: a reading this far past the target drops the learned opening for
 //     the rest of the blend (the integral finishes from below) and cuts the saved value.
+//     Only while the blend is arriving: once the reading has held the target for
+//     ARRIVED_MS, a later spike is a disturbance (the compressor's condensate drain
+//     opening, say), not a learned opening that's too big. A new target arrives afresh.
 //   O2 ceiling: an O2 reading this far past target shuts the O2 valve until the mix is
 //     back at target, whatever the cause.
 static const float OVERSHOOT_GUARD = 0.3f;   // the cell lags the gas, so trip early
 static const float OVERSHOOT_CUT = 0.5f;
+static const uint32_t ARRIVED_MS = 10000;
 static const float O2_CEILING = 2.0f;
 
 struct PiLoop {
@@ -100,6 +104,9 @@ struct PiLoop {
     float settled_reading = 0.0f;
     bool learned_this_run = false;
     bool ff_off = false;        // learned opening dropped for this blend (overshoot)
+    bool arrived = false;       // the reading has held the target: the guard stands down
+    uint32_t near_since = 0;
+    float arrived_target = NAN;
 
     PiLoop(const char* n, bool he) : name(n), helium(he) {}
 
@@ -110,6 +117,9 @@ struct PiLoop {
         settled_since = 0;
         learned_this_run = false;
         ff_off = false;
+        arrived = false;
+        near_since = 0;
+        arrived_target = NAN;
     }
 
     // Valve shut from outside (the O2 ceiling): start the trim over and leave the learned
@@ -136,8 +146,24 @@ struct PiLoop {
         if (isnan(ramped)) ramped = actual;
         ramped = fminf(target, ramped + TARGET_RAMP_PER_S * dt);
 
+        // Arrival: the reading within LEARN_BAND of a fully ramped target for ARRIVED_MS.
+        // A different target is a new approach.
+        if (!(fabsf(target - arrived_target) < 0.5f)) {
+            arrived = false;
+            near_since = 0;
+            arrived_target = target;
+        }
+        if (!arrived) {
+            if (ramped >= target && fabsf(actual - target) <= LEARN_BAND) {
+                if (near_since == 0) near_since = now | 1;
+                else if (now - near_since >= ARRIVED_MS) arrived = true;
+            } else {
+                near_since = 0;
+            }
+        }
+
         const float gain = ff_off ? 0.0f : valves.learnedGain(helium);
-        if (gain > 0.0f && actual > target + OVERSHOOT_GUARD) {
+        if (gain > 0.0f && !arrived && actual > target + OVERSHOOT_GUARD) {
             // The learned opening is too much for the gas as it is now.
             ff_off = true;
             valves.cutLearned(helium, OVERSHOOT_CUT);
