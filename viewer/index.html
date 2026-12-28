@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trimix intake exploded view</title>
+<meta name="description" content="An interactive 3D exploded view of a two-stage helium and oxygen blending intake for a scuba compressor, built from PVC pipe and 3D-printed fittings and static mixers. Drag to orbit, use the slider to explode or assemble the stack, and tap any part to see what it is.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@700;800&family=Red+Hat+Text:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#eef1f4,#11151b);--ink:light-dark(#141a22,#e8edf3);--mute:light-dark(#5a6573,#9aa6b4);--panel:light-dark(#ffffffd9,#1a2029d9);--line:light-dark(#d5dbe2,#2c3440);--acc:#2f6fd6}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Red Hat Text",system-ui,sans-serif;overflow:hidden}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{position:fixed;inset:0 0 auto 0;padding:14px 16px 0;pointer-events:none;z-index:2}
+h1{font:800 clamp(22px,4.5vw,34px)/1.05 "Red Hat Display",sans-serif;margin:0}
+header p{margin:4px 0 0;color:var(--mute);font-size:14px;max-width:46ch}
+#stage{position:fixed;inset:0}
+#stage canvas{display:block;width:100%;height:100%;touch-action:none}
+#load{position:fixed;inset:0;display:grid;place-items:center;color:var(--mute);font-size:15px}
+.bar{position:fixed;left:12px;right:12px;bottom:12px;z-index:2;background:var(--panel);backdrop-filter:blur(8px);border:1px solid var(--line);border-radius:14px;padding:12px 14px;display:grid;gap:10px;max-width:760px;margin:0 auto}
+#info{min-height:44px}
+#info b{font:700 16px/1.2 "Red Hat Display",sans-serif;display:block}
+#info span{color:var(--mute);font-size:14px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.row label{font-size:14px;color:var(--mute)}
+input[type=range]{flex:1 1 160px;accent-color:var(--acc);height:44px}
+button{font:500 15px "Red Hat Text",sans-serif;min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--ink);cursor:pointer}
+button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+</style>
+<header>
+  <h1>Trimix intake, exploded</h1>
+  <p>Helium stage on top, oxygen stage below. Drag to turn, pinch or scroll to zoom, tap a part to name it.</p>
+</header>
+<div id="load">Loading parts…</div>
+<div id="stage"></div>
+<div class="bar">
+  <div id="info"><b>Tap a part</b><span>Each part shows its name and what it does.</span></div>
+  <div class="row">
+    <label for="ex">Explode</label>
+    <input id="ex" type="range" min="0" max="100" value="100">
+    <button id="bAsm">Assembled</button>
+    <button id="bExp" class="on">Exploded</button>
+    <button id="bFit">Fit</button>
+  </div>
+</div>
+<script src="data.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+{
+const D = window.MIXER_DATA, B = window.MIXER_BLOB;
+const stage = document.getElementById('stage');
+const info = document.getElementById('info');
+const ex = document.getElementById('ex');
+
+// ---------- decode packed meshes ----------
+const bin = Uint8Array.from(atob(B), c => c.charCodeAt(0)).buffer;
+const geo = {};
+for (const m of D.meshes) {
+  const p = new Int16Array(bin, m.pos, m.nv * 3), n = new Int8Array(bin, m.nrm, m.nv * 3);
+  const idx = m.ibytes === 2 ? new Uint16Array(bin, m.idx, m.nf * 3) : new Uint32Array(bin, m.idx, m.nf * 3);
+  const pos = new Float32Array(m.nv * 3), nrm = new Float32Array(m.nv * 3);
+  for (let i = 0; i < pos.length; i++) { pos[i] = p[i] * D.scale; nrm[i] = n[i] / 127; }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
+  g.setIndex(new THREE.BufferAttribute(idx, 1));
+  geo[m.name] = g;
+}
+
+// ---------- scene ----------
+const dark = () => (document.documentElement.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')) === 'dark';
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+stage.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(35, 1, 5, 20000);
+camera.up.set(0, 0, 1);
+const controls = new THREE.OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+scene.add(new THREE.HemisphereLight(0xffffff, 0x445566, 0.75));
+const sun = new THREE.DirectionalLight(0xffffff, 0.85); sun.position.set(600, -900, 1400); scene.add(sun);
+const rim = new THREE.DirectionalLight(0xbfd4ff, 0.35); rim.position.set(-800, 700, 300); scene.add(rim);
+
+const mat = (color, o = {}) => new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.55, metalness: 0 }, o));
+const M = {
+  block: mat(0x3b6ea5), mixer: mat(0xe07a2f), diverter: mat(0x2e8b57), cap: mat(0x3b6ea5),
+  pvc: mat(0xf4f6f8, { transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide, roughness: 0.3 }),
+  steel: mat(0xb8bcc2, { metalness: 0.8, roughness: 0.35 }), brass: mat(0xc9a227, { metalness: 0.7, roughness: 0.35 }),
+  sensor: mat(0x2b2f36, { roughness: 0.45 }), pleat: mat(0xe9e4d6, { roughness: 0.9 }), rubber: mat(0x1d1f22, { roughness: 0.9 }),
+  tube: mat(0x2f80ed, { transparent: true, opacity: 0.7, roughness: 0.3 }), hose: mat(0x2d6cdf, { transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide }),
+  collar: mat(0x2f80ed)
+};
+
+// ---------- helpers ----------
+const Z = new THREE.Vector3(0, 0, 1);
+function cylZ(r0, r1, h, seg = 48, z0 = 0) { const g = new THREE.CylinderGeometry(r1, r0, h, seg); g.rotateX(Math.PI / 2); g.translate(0, 0, z0 + h / 2); return g; }
+function tubeZ(ro, ri, h, seg = 72) { const s = new THREE.Shape(); s.absarc(0, 0, ro, 0, Math.PI * 2); const p = new THREE.Path(); p.absarc(0, 0, ri, 0, Math.PI * 2, true); s.holes.push(p); return new THREE.ExtrudeGeometry(s, { depth: h, bevelEnabled: false, curveSegments: seg }); }
+function hexZ(af, h, z0 = 0) { const g = new THREE.CylinderGeometry(af / Math.sqrt(3), af / Math.sqrt(3), h, 6); g.rotateX(Math.PI / 2); g.translate(0, 0, z0 + h / 2); return g; }
+// put a local +Z axis along dir, origin at point
+function axisMatrix(origin, dir) { const q = new THREE.Quaternion().setFromUnitVectors(Z, dir.clone().normalize()); return new THREE.Matrix4().compose(origin, q, new THREE.Vector3(1, 1, 1)); }
+
+const parts = [];
+function add(name, desc, geom, material, matrix, explode) {
+  const mesh = new THREE.Mesh(geom, material);
+  mesh.matrixAutoUpdate = false;
+  const base = matrix || new THREE.Matrix4();
+  mesh.userData = { name, desc, base, explode: explode || new THREE.Vector3() };
+  scene.add(mesh); parts.push(mesh); return mesh;
+}
+const T = (x, y, z) => new THREE.Matrix4().makeTranslation(x, y, z);
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+
+// ---------- layout (mm, z up, as installed) ----------
+const zMixO2 = 62.0, zMid = 386.3, zMixHe = zMid + 88.21, zTop = 796.0;
+const pipeR = [60.33 / 2, 52.5 / 2];
+const S = 0.55;  // explode scale: gaps between parts at full explode
+
+// bottom block + hose
+add('Bottom block (sensor 2)', 'Takes the oxygen-stage pipe, holds the mixer on its ledge, samples the final mix and threads onto the 1-1/2" hose fitting.', geo.bottom, M.block, T(0, 0, 0), V(0, 0, 0));
+add('1-1/2" NPT hose barb', 'Male thread into the bottom block; hose runs to the compressor intake.', (() => { const g = cylZ(23.5, 23.5, 25, 64, -8); return g; })(), M.brass, T(0, 0, 0), V(0, 0, -90));
+add('1-1/2" NPT hose barb', 'Male thread into the bottom block; hose runs to the compressor intake.', hexZ(52, 12, -20), M.brass, T(0, 0, 0), V(0, 0, -90));
+add('1-1/2" NPT hose barb', 'Male thread into the bottom block; hose runs to the compressor intake.', cylZ(17, 19, 55, 48, -75), M.brass, T(0, 0, 0), V(0, 0, -90));
+add('Hose to compressor', 'Flexible intake hose to the compressor.', (() => { const g = tubeZ(25, 19.5, 150); g.translate(0, 0, -185); return g; })(), M.hose, T(0, 0, 0), V(0, 0, -160));
+
+function sensorSet(face, axis, label, ex) {
+  // diverter local: hex z 0..8 (outside), thread 8..26.5, fins to 61.5; s = 11.5 - z along the port axis
+  const n = axis.clone().normalize();
+  const m = axisMatrix(face.clone().add(n.clone().multiplyScalar(11.5)), n.clone().negate());
+  add('O2 cell diverter (' + label + ')', 'Threads into the 3/4" NPT port; its fin star pushes gas across the oxygen cell.', geo.diverter, M.diverter, m, ex);
+  const ms = axisMatrix(face.clone().add(n.clone().multiplyScalar(11.5)), n);
+  add('Oxygen cell (' + label + ')', 'Galvanic O2 sensor, M16 x 1, threaded into the diverter.', cylZ(16, 16, 42, 48, 0), M.sensor, ms, ex);
+  add('Oxygen cell (' + label + ')', 'Galvanic O2 sensor, M16 x 1, threaded into the diverter.', cylZ(4, 4, 18, 24, 42), M.rubber, ms, ex);
+}
+function pushFitting(face, axis, label, ex) {
+  const m = axisMatrix(face, axis);
+  const d = 'Push-to-connect fitting for 8 mm tube (' + label + ' supply).';
+  add('Push fitting, ' + label, d, hexZ(14, 7, 0), M.brass, m, ex);
+  add('Push fitting, ' + label, d, cylZ(6.5, 6.5, 15, 32, 7), M.brass, m, ex);
+  add('Push fitting, ' + label, d, cylZ(6.8, 6.8, 2.5, 32, 22), M.collar, m, ex);
+  add(label + ' supply tube', '8 mm tube from the ' + label + ' solenoid valve.', cylZ(4, 4, 70, 24, 24.5), M.tube, m, ex);
+}
+
+sensorSet(V(44.32, 0, 49.81), V(0.985, 0, 0.174), 'sensor 2', V(0.985 * 110, 0, 0.174 * 110));
+
+// oxygen-stage mixers and pipe
+for (let i = 0; i < 3; i++)
+  add('Static mixer, oxygen stage ' + (i + 1) + ' of 3', 'Two 180-degree helical elements of opposite hand, 90 degrees apart, with a bottom ring and support wedges. Stacks by peg and slot.', geo.mixer, M.mixer, T(0, 0, zMixO2 + 100 * i), V(0, 0, 80 + 70 * i));
+add('2" PVC pipe, oxygen stage', 'Schedule 40 pipe holding the oxygen-stage mixers.', (() => { const g = tubeZ(pipeR[0], pipeR[1], zMid + 19.3 - zMixO2); g.translate(0, 0, zMixO2); return g; })(), M.pvc, T(0, 0, 0), V(0, 0, 300));
+
+// mid block
+add('Mid block (sensor 1 + oxygen injection)', 'Reads the helium stage at sensor 1, then injects oxygen 40 mm below it, straight across the bore. Both ports on the same side.', geo.mid, M.block, T(0, 0, zMid), V(0, 0, 380));
+sensorSet(V(44.32, 0, 76.02 + zMid), V(0.985, 0, 0.174), 'sensor 1', V(0.985 * 110, 0, 380 + 0.174 * 110));
+pushFitting(V(37.67, 0, 28.21 + zMid), V(1, 0, 0), 'oxygen', V(90, 0, 380));
+
+// helium-stage mixers and pipe
+for (let i = 0; i < 3; i++)
+  add('Static mixer, helium stage ' + (i + 1) + ' of 3', 'Two 180-degree helical elements of opposite hand, 90 degrees apart, with a bottom ring and support wedges. Stacks by peg and slot.', geo.mixer, M.mixer, T(0, 0, zMixHe + 100 * i), V(0, 0, 460 + 70 * i));
+add('2" PVC pipe, helium stage', 'Schedule 40 pipe holding the helium-stage mixers.', (() => { const g = tubeZ(pipeR[0], pipeR[1], zTop + 19.3 - zMixHe); g.translate(0, 0, zMixHe); return g; })(), M.pvc, T(0, 0, 0), V(0, 0, 680));
+
+// top injector, filter, cap, hardware
+add('Top injector with filter base', 'Filter seat, 3-spoke bolt holder and the helium injection port in one part, on the 2" pipe.', geo.top, M.block, T(0, 0, zTop), V(0, 0, 760));
+pushFitting(V(37.67, 0, 31 + zTop), V(1, 0, 0), 'helium', V(90, 0, 760));
+add('1/4" hex bolt, 3-1/2"', 'Head sits in the hex pocket under the hub; a jam nut on top locks it in place.', hexZ(11.11, 4.1, zTop + 56.73), M.steel, T(0, 0, 0), V(0, 0, 840));
+add('1/4" hex bolt, 3-1/2"', 'Head sits in the hex pocket under the hub; a jam nut on top locks it in place.', cylZ(3.175, 3.175, 88.9, 24, zTop + 60.83), M.steel, T(0, 0, 0), V(0, 0, 840));
+add('1/4" jam nut', 'Locks the bolt to the hub so it stays put during filter changes.', hexZ(11.11, 5.6, zTop + 65.83), M.steel, T(0, 0, 0), V(0, 0, 900));
+const fBot = zTop + 66.33, fH = 58.74, fTop = fBot + fH;
+add('Intake filter, IR 32170979', '4-3/8" OD x 3" ID x 2-5/16" pleated element with molded seals.', (() => {
+  const s = new THREE.Shape(); const N = 90;
+  for (let i = 0; i <= N * 2; i++) { const a = i / (N * 2) * Math.PI * 2, r = 55.5 - (i % 2 ? 2.2 : 0); (i ? s.lineTo : s.moveTo).call(s, r * Math.cos(a), r * Math.sin(a)); }
+  const h = new THREE.Path(); h.absarc(0, 0, 38.1, 0, Math.PI * 2, true); s.holes.push(h);
+  const g = new THREE.ExtrudeGeometry(s, { depth: fH - 6, bevelEnabled: false, curveSegments: 64 }); g.translate(0, 0, fBot + 3); return g;
+})(), M.pleat, T(0, 0, 0), V(0, 0, 980));
+for (const z of [fBot, fTop - 3]) add('Intake filter, IR 32170979', '4-3/8" OD x 3" ID x 2-5/16" pleated element with molded seals.', (() => { const g = tubeZ(55.5, 38.1, 3); g.translate(0, 0, z); return g; })(), M.rubber, T(0, 0, 0), V(0, 0, 980));
+// cap is inverted: world z = filter top + 3 - local z
+const capM = new THREE.Matrix4().makeRotationX(Math.PI).premultiply(T(0, 0, fTop + 3));
+add('Filter cap', 'Your existing cap, upside down over the filter.', geo.cap, M.cap, capM, V(0, 0, 1060));
+add('Fender washer', 'Spreads the wing nut load on the cap.', (() => { const g = tubeZ(12.5, 3.5, 1.6); g.translate(0, 0, fTop + 3); return g; })(), M.steel, T(0, 0, 0), V(0, 0, 1110));
+add('1/4" wing nut', 'Hand-tightens the cap onto the filter.', cylZ(6, 6, 11, 24, fTop + 4.6), M.steel, T(0, 0, 0), V(0, 0, 1150));
+add('1/4" wing nut', 'Hand-tightens the cap onto the filter.', (() => { const g = new THREE.BoxGeometry(34, 3, 9); g.translate(0, 0, fTop + 4.6 + 6); return g; })(), M.steel, T(0, 0, 0), V(0, 0, 1150));
+
+// ---------- explode, pick, fit ----------
+let t = 1, target = 1;
+function place() { for (const m of parts) { m.matrix.copy(m.userData.base).premultiply(T(m.userData.explode.x * t * S, m.userData.explode.y * t * S, m.userData.explode.z * t * S)); m.matrixWorldNeedsUpdate = true; } }
+function fit() {
+  place(); scene.updateMatrixWorld(true);
+  const box = new THREE.Box3(); for (const m of parts) box.expandByObject(m);
+  const c = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3());
+  const vf = THREE.MathUtils.degToRad(camera.fov / 2), hf = Math.atan(Math.tan(vf) * camera.aspect);
+  const dist = Math.max(size.z / 2 / Math.tan(vf), Math.max(size.x, size.y) / 2 / Math.tan(hf)) * 1.12 + Math.max(size.x, size.y) / 2;
+  controls.target.copy(c);
+  camera.position.copy(c).add(new THREE.Vector3(0.75, -1, 0.18).normalize().multiplyScalar(dist));
+  controls.update();
+}
+function resize() { stage.style.top = (document.querySelector('header').offsetHeight + 4) + 'px'; stage.style.bottom = (document.querySelector('.bar').offsetHeight + 18) + 'px'; const w = stage.clientWidth, h = stage.clientHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+const ro = new ResizeObserver(resize); ro.observe(document.body); resize();
+
+const ray = new THREE.Raycaster(), ptr = new THREE.Vector2();
+let down = null, sel = null;
+renderer.domElement.addEventListener('pointerdown', e => down = [e.clientX, e.clientY]);
+renderer.domElement.addEventListener('pointerup', e => {
+  if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) return;
+  const r = renderer.domElement.getBoundingClientRect();
+  ptr.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1);
+  ray.setFromCamera(ptr, camera);
+  const hit = ray.intersectObjects(parts, false).find(h => h.object.material !== M.pvc) || ray.intersectObjects(parts, false)[0];
+  select(hit ? hit.object.userData.name : null);
+});
+function select(name) {
+  sel = name;
+  for (const m of parts) m.material = m.userData.mat0 || (m.userData.mat0 = m.material);
+  if (!name) { info.innerHTML = ''; info.append(Object.assign(document.createElement('b'), { textContent: 'Tap a part' }), Object.assign(document.createElement('span'), { textContent: 'Each part shows its name and what it does.' })); return; }
+  const hi = new Map();
+  for (const m of parts) if (m.userData.name === name) {
+    if (!hi.has(m.userData.mat0)) { const c = m.userData.mat0.clone(); c.emissive = new THREE.Color(0x2f6fd6); c.emissiveIntensity = 0.45; if (c.transparent) c.opacity = Math.min(0.6, c.opacity + 0.3); hi.set(m.userData.mat0, c); }
+    m.material = hi.get(m.userData.mat0);
+  }
+  const p = parts.find(m => m.userData.name === name);
+  info.innerHTML = '';
+  info.append(Object.assign(document.createElement('b'), { textContent: name }), Object.assign(document.createElement('span'), { textContent: p.userData.desc }));
+}
+
+const bA = document.getElementById('bAsm'), bE = document.getElementById('bExp');
+function setT(v) { target = v; ex.value = Math.round(v * 100); bA.classList.toggle('on', v === 0); bE.classList.toggle('on', v === 1); }
+ex.addEventListener('input', () => { target = t = ex.value / 100; bA.classList.toggle('on', t === 0); bE.classList.toggle('on', t === 1); place(); });
+bA.addEventListener('click', () => setT(0));
+bE.addEventListener('click', () => setT(1));
+document.getElementById('bFit').addEventListener('click', fit);
+
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+function loop() {
+  requestAnimationFrame(loop);
+  if (Math.abs(target - t) > 0.001) { t = reduce ? target : t + (target - t) * 0.12; place(); }
+  controls.update(); renderer.render(scene, camera);
+}
+fit(); place(); loop();
+document.getElementById('load').remove();
+}
+</script>
+</body>
+</html>
