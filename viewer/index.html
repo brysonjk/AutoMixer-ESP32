@@ -182,7 +182,7 @@ add('Intake filter, IR 32170979', '4-3/8" OD x 3" ID x 2-5/16" pleated element w
 for (const z of [fBot, fTop - 3]) add('Intake filter, IR 32170979', '4-3/8" OD x 3" ID x 2-5/16" pleated element with molded seals.', (() => { const g = tubeZ(55.5, 38.1, 3); g.translate(0, 0, z); return g; })(), M.rubber, T(0, 0, 0), V(0, 0, 980));
 // cap is inverted: world z = filter top + 3 - local z
 const capM = new THREE.Matrix4().makeRotationX(Math.PI).premultiply(T(0, 0, fTop + 3));
-add('Filter cap', 'Your existing cap, upside down over the filter.', geo.cap, M.cap, capM, V(0, 0, 1060));
+add('Filter cap', 'The filter cap, upside down over the filter.', geo.cap, M.cap, capM, V(0, 0, 1060));
 add('Fender washer', 'Spreads the wing nut load on the cap.', (() => { const g = tubeZ(12.5, 3.5, 1.6); g.translate(0, 0, fTop + 3); return g; })(), M.steel, T(0, 0, 0), V(0, 0, 1110));
 add('1/4" wing nut', 'Hand-tightens the cap onto the filter.', cylZ(6, 6, 11, 24, fTop + 4.6), M.steel, T(0, 0, 0), V(0, 0, 1150));
 add('1/4" wing nut', 'Hand-tightens the cap onto the filter.', (() => { const g = new THREE.BoxGeometry(34, 3, 9); g.translate(0, 0, fTop + 4.6 + 6); return g; })(), M.steel, T(0, 0, 0), V(0, 0, 1150));
