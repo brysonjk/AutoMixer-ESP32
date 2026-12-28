@@ -34,6 +34,7 @@ input[type=range]{flex:1 1 160px;accent-color:var(--acc);height:44px}
 button{font:500 15px "Red Hat Text",sans-serif;min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--ink);cursor:pointer}
 button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.tag{position:fixed;z-index:1;pointer-events:none;transform:translate(10px,-50%);font:500 13px/1.2 "Red Hat Text",sans-serif;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--acc);border-radius:6px;padding:4px 8px;white-space:nowrap}
 </style>
 <header>
   <h1>Trimix intake, exploded</h1>
@@ -41,6 +42,7 @@ button.on{background:var(--acc);border-color:var(--acc);color:#fff}
 </header>
 <div id="load">Loading parts…</div>
 <div id="stage"></div>
+<div class="tag" id="tagNpt">1-1/2" NPT female</div>
 <div class="bar">
   <div id="info"><b>Tap a part</b><span>Each part shows its name and what it does.</span></div>
   <div class="row">
@@ -124,12 +126,11 @@ const zMixO2 = 62.0, zMid = 386.3, zMixHe = zMid + 88.21, zTop = 796.0;
 const pipeR = [60.33 / 2, 52.5 / 2];
 const S = 0.55;  // explode scale: gaps between parts at full explode
 
-// bottom block + hose
-add('Bottom block (sensor 2)', 'Takes the oxygen-stage pipe, holds the mixer on its ledge, samples the final mix and threads onto the 1-1/2" hose fitting.', geo.bottom, M.block, T(0, 0, 0), V(0, 0, 0));
-add('1-1/2" NPT hose barb', 'Male thread into the bottom block; hose runs to the compressor intake.', (() => { const g = cylZ(23.5, 23.5, 25, 64, -8); return g; })(), M.brass, T(0, 0, 0), V(0, 0, -90));
-add('1-1/2" NPT hose barb', 'Male thread into the bottom block; hose runs to the compressor intake.', hexZ(52, 12, -20), M.brass, T(0, 0, 0), V(0, 0, -90));
-add('1-1/2" NPT hose barb', 'Male thread into the bottom block; hose runs to the compressor intake.', cylZ(17, 19, 55, 48, -75), M.brass, T(0, 0, 0), V(0, 0, -90));
-add('Hose to compressor', 'Flexible intake hose to the compressor.', (() => { const g = tubeZ(25, 19.5, 150); g.translate(0, 0, -185); return g; })(), M.hose, T(0, 0, 0), V(0, 0, -160));
+// bottom block, with its 1-1/2" NPT female outlet called out
+add('Bottom block (sensor 2)', 'Takes the oxygen-stage pipe, holds the mixer on its ledge and samples the final mix. Its outlet is 1-1/2" NPT female, for the fitting and hose to the compressor intake.', geo.bottom, M.block, T(0, 0, 0), V(0, 0, 0));
+geo.bottom.computeBoundingBox();
+const nptAnchor = V(geo.bottom.boundingBox.max.x, 0, geo.bottom.boundingBox.min.z + 8);
+const nptTag = document.getElementById('tagNpt');
 
 function sensorSet(face, axis, label, ex) {
   // diverter local: hex z 0..8 (outside), thread 8..26.5, fins to 61.5; s = 11.5 - z along the port axis
@@ -240,6 +241,11 @@ function loop() {
   requestAnimationFrame(loop);
   if (Math.abs(target - t) > 0.001) { t = reduce ? target : t + (target - t) * 0.12; place(); }
   controls.update(); renderer.render(scene, camera);
+  // keep the NPT callout on the bottom block's outlet
+  const p = nptAnchor.clone().project(camera), r = renderer.domElement.getBoundingClientRect();
+  nptTag.style.display = p.z < 1 ? '' : 'none';
+  nptTag.style.left = (r.left + (p.x + 1) / 2 * r.width) + 'px';
+  nptTag.style.top = (r.top + (1 - p.y) / 2 * r.height) + 'px';
 }
 fit(); place(); loop();
 document.getElementById('load').remove();
